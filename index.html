@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Лабораторный сканер</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: var(--tg-theme-bg-color, #ffffff); color: var(--tg-theme-text-color, #000000); margin: 0; padding: 15px; }
+        h3 { text-align: center; color: var(--tg-theme-hint-color, #777); }
+        .table-container { overflow-x: auto; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        table { width: 100%; border-collapse: collapse; background: white; font-size: 12px; }
+        th { background: #0088cc; color: white; padding: 10px 5px; }
+        td { border: 1px solid #eee; padding: 5px; }
+        input { width: 100%; border: none; padding: 5px; box-sizing: border-box; background: transparent; text-align: center; outline: none; }
+        input:focus { background: #e8f4fd; }
+        .save-btn { width: 100%; padding: 15px; background: #28a745; color: white; border: none; border-radius: 10px; margin-top: 20px; font-size: 16px; font-weight: bold; cursor: pointer; }
+        .status-cell { font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h3>Редактирование данных</h3>
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Состав</th><th>Марка</th><th>%</th><th>Дата</th><th>Результат</th><th>v1</th><th>v2</th><th>v3</th><th>Сред.</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+    <button class="save-btn" onclick="sendDataBack()">СОХРАНИТЬ В БД</button>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand();
+
+        // Читаем JSON из URL (параметр ?data=...)
+        const urlParams = new URLSearchParams(window.location.search);
+        let rawData = urlParams.get('data');
+        let data = [];
+
+        try {
+            data = JSON.parse(decodeURIComponent(rawData)) || [];
+        } catch (e) {
+            console.error("Ошибка парсинга данных", e);
+        }
+
+        const tableBody = document.getElementById('tableBody');
+
+        function renderTable() {
+            tableBody.innerHTML = '';
+            data.forEach((row, rowIndex) => {
+                const tr = document.createElement('tr');
+                
+                // Список ключей в порядке колонок
+                const keys = ['composition', 'brand', 'percentage', 'test_date', 'result', 'val_1', 'val_2', 'val_3', 'avg_value'];
+                
+                keys.forEach(key => {
+                    const td = document.createElement('td');
+                    const input = document.createElement('input');
+                    
+                    // Тип ввода для удобства
+                    if (['percentage', 'val_1', 'val_2', 'val_3', 'avg_value'].includes(key)) {
+                        input.type = 'number';
+                        input.step = '0.01';
+                    }
+
+                    input.value = row[key] !== null ? row[key] : '';
+                    
+                    input.oninput = (e) => {
+                        data[rowIndex][key] = e.target.value;
+                        // Авторасчет v3 если изменились v1 или v2
+                        if (key === 'val_1' || key === 'val_2') {
+                            const v1 = parseFloat(data[rowIndex].val_1) || 0;
+                            const v2 = parseFloat(data[rowIndex].val_2) || 0;
+                            const v3 = (v2 - v1).toFixed(3);
+                            data[rowIndex].val_3 = v3;
+                            renderTable(); // Перерисовываем для обновления v3 на экране
+                        }
+                    };
+                    
+                    td.appendChild(input);
+                    tr.appendChild(td);
+                });
+                tableBody.appendChild(tr);
+            });
+        }
+
+        function sendDataBack() {
+            // Отправляем данные боту (закроет Mini App)
+            tg.sendData(JSON.stringify(data));
+        }
+
+        renderTable();
+    </script>
+</body>
+</html>
